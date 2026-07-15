@@ -2,7 +2,9 @@ package regworkerid
 
 import (
 	"crypto/tls"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-redis/redis/v8"
 )
@@ -219,5 +221,37 @@ func TestRegisterMany_ConflictDoesNotPolluteGlobals(t *testing.T) {
 	if _RedisConnString != "127.0.0.1:6379" || _RedisClusterMode || _RedisMasterName != "" {
 		t.Fatalf("conflicting config polluted globals: conn=%q cluster=%v master=%q",
 			_RedisConnString, _RedisClusterMode, _RedisMasterName)
+	}
+}
+
+func TestExtendLifeTimeReleasesLockOnExit(t *testing.T) {
+	resetRedisGlobals(t)
+	_workerIdLock = sync.Mutex{}
+	_WorkerIdLifeTimeSeconds = 3
+	_lifeIndex = 5
+	t.Cleanup(func() { _lifeIndex = -1 })
+
+	done := make(chan struct{})
+	go func() {
+		extendLifeTime(4) // stale lifeIndex: must exit on first iteration
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("extendLifeTime did not exit on stale lifeIndex")
+	}
+
+	acquired := make(chan struct{})
+	go func() {
+		_workerIdLock.Lock()
+		_workerIdLock.Unlock()
+		close(acquired)
+	}()
+	select {
+	case <-acquired:
+	case <-time.After(1 * time.Second):
+		t.Fatal("_workerIdLock still held after extendLifeTime exited")
 	}
 }

@@ -362,11 +362,13 @@ func extendLifeTime(lifeIndex int32) {
 		// 如果临时变量 myLifeIndex 不等于 全局变量 _lifeIndex，表明全局状态被修改，当前线程可终止，不应继续操作 redis
 		// 还应主动释放 redis 键值缓存
 		if myLifeIndex != _lifeIndex {
+			_workerIdLock.Unlock()
 			break
 		}
 
 		// 已经被注销，则终止（此步是上一步的二次验证）
 		if len(_workerIdList) < 1 {
+			_workerIdLock.Unlock()
 			break
 		}
 
@@ -394,6 +396,7 @@ func extendWorkerIdLifeTime(lifeIndex int32, workerId int32) {
 
 		// 如果临时变量 myLifeIndex 不等于 全局变量 _lifeIndex，表明全局状态被修改，当前线程可终止，不应继续操作 redis
 		if myLifeIndex != _lifeIndex {
+			_workerIdLock.Unlock()
 			break
 		}
 
