@@ -178,3 +178,46 @@ func TestRegisterMany_ClusterConflictReturnsError(t *testing.T) {
 		t.Fatalf("expected [-1] for conflicting config, got %v", got)
 	}
 }
+
+func TestRegisterOne_ConflictDoesNotPolluteGlobals(t *testing.T) {
+	resetRedisGlobals(t)
+	_RedisConnString = "127.0.0.1:6379"
+
+	got := RegisterOne(RegisterConf{
+		Address:         "10.0.0.1:6379",
+		MasterName:      "mymaster",
+		ClusterMode:     true,
+		MinWorkerId:     0,
+		MaxWorkerId:     63,
+		LifeTimeSeconds: 15,
+	})
+	if got != -3 {
+		t.Fatalf("expected -3 for conflicting config, got %d", got)
+	}
+	if _RedisConnString != "127.0.0.1:6379" || _RedisClusterMode || _RedisMasterName != "" {
+		t.Fatalf("conflicting config polluted globals: conn=%q cluster=%v master=%q",
+			_RedisConnString, _RedisClusterMode, _RedisMasterName)
+	}
+}
+
+func TestRegisterMany_ConflictDoesNotPolluteGlobals(t *testing.T) {
+	resetRedisGlobals(t)
+	_RedisConnString = "127.0.0.1:6379"
+
+	got := RegisterMany(RegisterConf{
+		Address:         "10.0.0.1:6379",
+		MasterName:      "mymaster",
+		ClusterMode:     true,
+		MinWorkerId:     0,
+		MaxWorkerId:     63,
+		TotalCount:      2,
+		LifeTimeSeconds: 15,
+	})
+	if len(got) != 1 || got[0] != -1 {
+		t.Fatalf("expected [-1] for conflicting config, got %v", got)
+	}
+	if _RedisConnString != "127.0.0.1:6379" || _RedisClusterMode || _RedisMasterName != "" {
+		t.Fatalf("conflicting config polluted globals: conn=%q cluster=%v master=%q",
+			_RedisConnString, _RedisClusterMode, _RedisMasterName)
+	}
+}

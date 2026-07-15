@@ -69,9 +69,10 @@ type RegisterConf struct {
 
 ### 4. 错误处理
 
-- 冲突配置（`ClusterMode` + `MasterName` 同时设置）由 `newRedisClient` 返回 `nil`，
-  自然落入现有分支：`RegisterOne` 返回 `-3`、`RegisterMany` 返回 `[]int32{-1}`、
-  `UnRegister` 静默退出。零新增错误管道。
+- 冲突配置（`ClusterMode` + `MasterName` 同时设置）在 `RegisterOne`/`RegisterMany` 入口、
+  写入全局量之前直接拒绝（分别返回 `-3` / `[]int32{-1}`），避免失败的再注册调用污染全局量、
+  破坏已注册进程的续期循环；`newRedisClient` 的 nil 冲突守卫保留作纵深防御（`UnRegister`
+  等路径对 nil 静默退出）。（2026-07-15 终审发现后经人工批准的设计修订）
 - `DB` 在集群模式下由 `opts.Cluster()` 自动丢弃，仅在字段注释中说明，不报错。
 
 ### 5. Cluster 兼容性

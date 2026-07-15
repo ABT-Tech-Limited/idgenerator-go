@@ -119,6 +119,12 @@ func RegisterMany(conf RegisterConf) []int32 {
 		conf.TotalCount = 1
 	}
 
+	// Reject conflicting config before touching package globals, so a failed
+	// re-register cannot break the renewal loop of an existing registration.
+	if conf.ClusterMode && conf.MasterName != "" {
+		return []int32{-1}
+	}
+
 	_MaxWorkerId = conf.MaxWorkerId
 	_MinWorkerId = conf.MinWorkerId
 	_RedisConnString = conf.Address
@@ -179,6 +185,12 @@ func RegisterMany(conf RegisterConf) []int32 {
 func RegisterOne(conf RegisterConf) int32 {
 	if conf.MaxWorkerId < 0 || conf.MinWorkerId > conf.MaxWorkerId {
 		return -2
+	}
+
+	// Reject conflicting config before touching package globals, so a failed
+	// re-register cannot break the renewal loop of an existing registration.
+	if conf.ClusterMode && conf.MasterName != "" {
+		return -3
 	}
 
 	_MaxWorkerId = conf.MaxWorkerId
