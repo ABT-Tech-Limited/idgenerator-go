@@ -3,7 +3,7 @@ package main
 import (
 	"C"
 )
-import "github.com/yitter/idgenerator-go/regworkerid"
+import "github.com/ABT-Tech-Limited/idgenerator-go/regworkerid"
 
 // RegisterOne 注册一个 WorkerId，会先注销所有本机已注册的记录
 // address: Redis连接地址，单机模式示例：127.0.0.1:6379，哨兵/集群模式示例：127.0.0.1:26380,127.0.0.1:26381,127.0.0.1:26382

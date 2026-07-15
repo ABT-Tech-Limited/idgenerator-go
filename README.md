@@ -5,7 +5,7 @@
 
 ## 引用全局库
 ```
-go get -u -v github.com/yitter/idgenerator-go@v1.3.1
+go get -u -v github.com/ABT-Tech-Limited/idgenerator-go
 ```
 
 ## 调用示例（Go）

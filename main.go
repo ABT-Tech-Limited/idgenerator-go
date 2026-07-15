@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/yitter/idgenerator-go/idgen"
+	"github.com/ABT-Tech-Limited/idgenerator-go/idgen"
 )
 
 func SetOptions(workerId uint16) {

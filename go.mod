@@ -1,4 +1,4 @@
-module github.com/yitter/idgenerator-go
+module github.com/ABT-Tech-Limited/idgenerator-go
 
 go 1.17
 
