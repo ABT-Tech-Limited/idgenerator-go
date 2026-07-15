@@ -2,6 +2,7 @@ package regworkerid
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"strconv"
 	"strings"
@@ -27,9 +28,12 @@ var _MaxWorkerId int32 = 0                 // 最大WorkerId值，超过此值�
 var _MinWorkerId int32 = 0                 // 最小WorkerId值
 
 var _RedisConnString = ""
+var _RedisUsername = ""
 var _RedisPassword = ""
 var _RedisDB int = 0
 var _RedisMasterName = ""
+var _RedisClusterMode = false
+var _RedisTLSConfig *tls.Config = nil
 
 var _WorkerIdIndexKey string = "IdGen:WorkerId:Index"        // redis 中的key
 var _WorkerIdValueKeyPrefix string = "IdGen:WorkerId:Value:" // redis 中的key
@@ -38,9 +42,12 @@ var _Log = false                                             // 是否输出日�
 
 type RegisterConf struct {
 	Address         string // 注意：哨兵模式下，这里传入的是 Sentinel 节点，不是 Redis 节点
+	Username        string // Redis 6+ ACL username, leave empty for legacy requirepass auth
 	Password        string
 	DB              int
-	MasterName      string // 注意：哨兵模式下，这里必须传入 Sentinel 服务名称
+	MasterName      string      // 注意：哨兵模式下，这里必须传入 Sentinel 服务名称
+	ClusterMode     bool        // force a Redis Cluster client even with a single address; mutually exclusive with MasterName; DB is ignored in cluster mode
+	TLSConfig       *tls.Config // non-nil enables TLS for the redis connection
 	MaxWorkerId     int32
 	MinWorkerId     int32
 	TotalCount      int32 // 注意：仅对 RegisterMany 生效
@@ -115,9 +122,12 @@ func RegisterMany(conf RegisterConf) []int32 {
 	_MaxWorkerId = conf.MaxWorkerId
 	_MinWorkerId = conf.MinWorkerId
 	_RedisConnString = conf.Address
+	_RedisUsername = conf.Username
 	_RedisPassword = conf.Password
 	_RedisDB = conf.DB
 	_RedisMasterName = conf.MasterName
+	_RedisClusterMode = conf.ClusterMode
+	_RedisTLSConfig = conf.TLSConfig
 	_WorkerIdLifeTimeSeconds = conf.LifeTimeSeconds
 
 	_client = newRedisClient()
@@ -174,9 +184,12 @@ func RegisterOne(conf RegisterConf) int32 {
 	_MaxWorkerId = conf.MaxWorkerId
 	_MinWorkerId = conf.MinWorkerId
 	_RedisConnString = conf.Address
+	_RedisUsername = conf.Username
 	_RedisPassword = conf.Password
 	_RedisDB = conf.DB
 	_RedisMasterName = conf.MasterName
+	_RedisClusterMode = conf.ClusterMode
+	_RedisTLSConfig = conf.TLSConfig
 	_WorkerIdLifeTimeSeconds = conf.LifeTimeSeconds
 	_loopCount = 0
 
@@ -217,17 +230,28 @@ func register(lifeTime int32) int32 {
 }
 
 func newRedisClient() redis.UniversalClient {
-	client := redis.NewUniversalClient(&redis.UniversalOptions{
+	// ClusterMode and MasterName (sentinel) are mutually exclusive; callers
+	// treat a nil client as an invalid-config / init failure.
+	if _RedisClusterMode && _RedisMasterName != "" {
+		return nil
+	}
+
+	opts := &redis.UniversalOptions{
 		Addrs:      strings.Split(_RedisConnString, ","),
+		Username:   _RedisUsername,
 		Password:   _RedisPassword,
 		DB:         _RedisDB,
 		MasterName: _RedisMasterName,
-		//PoolSize:     1000,
-		//ReadTimeout:  time.Millisecond * time.Duration(100),
-		//WriteTimeout: time.Millisecond * time.Duration(100),
-		//IdleTimeout:  time.Second * time.Duration(60),
-	})
-	return client
+		TLSConfig:  _RedisTLSConfig,
+	}
+
+	if _RedisClusterMode {
+		// Force a cluster client even for a single address (e.g. a managed
+		// cluster endpoint). opts.Cluster() intentionally drops DB.
+		return redis.NewClusterClient(opts.Cluster())
+	}
+
+	return redis.NewUniversalClient(opts)
 }
 
 func getNextWorkerId(lifeTime int32) int32 {
