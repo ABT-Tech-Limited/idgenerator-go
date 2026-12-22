@@ -9,7 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-redis/redis/v8"
+	"github.com/redis/go-redis/v9"
+	"github.com/redis/go-redis/v9/maintnotifications"
 )
 
 var _client redis.UniversalClient
@@ -255,6 +256,10 @@ func newRedisClient() redis.UniversalClient {
 		DB:         _RedisDB,
 		MasterName: _RedisMasterName,
 		TLSConfig:  _RedisTLSConfig,
+		// By default every new connection asks for maintenance notifications.
+		// Only a few managed services know that command, and each renewal opens
+		// a new connection.
+		MaintNotificationsConfig: &maintnotifications.Config{Mode: maintnotifications.ModeDisabled},
 	}
 
 	if _RedisClusterMode {
