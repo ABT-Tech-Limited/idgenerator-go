@@ -2,11 +2,15 @@ package regworkerid
 
 import (
 	"crypto/tls"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/go-redis/redis/v8"
+	"github.com/alicebob/miniredis/v2"
+	"github.com/alicebob/miniredis/v2/server"
+	"github.com/redis/go-redis/v9"
 )
 
 // resetRedisGlobals restores package-level redis config globals after a test,
@@ -254,4 +258,68 @@ func TestExtendLifeTimeReleasesLockOnExit(t *testing.T) {
 	case <-time.After(1 * time.Second):
 		t.Fatal("_workerIdLock still held after extendLifeTime exited")
 	}
+}
+
+func TestWorkerIdLifecycle(t *testing.T) {
+	for name, clusterMode := range map[string]bool{"standalone": false, "cluster": true} {
+		t.Run(name, func(t *testing.T) {
+			resetRedisGlobals(t)
+			srv := runRedis7(t)
+			_RedisConnString = srv.Addr()
+			_RedisClusterMode = clusterMode
+			_MaxWorkerId = 63
+			client := newRedisClient()
+			t.Cleanup(func() { _ = client.Close() })
+			_client = client
+
+			first, second := register(0), register(0)
+			if first < 0 || second < 0 || first == second {
+				t.Fatalf("expected two different worker ids, got %d and %d", first, second)
+			}
+
+			key := _WorkerIdValueKeyPrefix + strconv.Itoa(int(first))
+			srv.FastForward(10 * time.Second)
+			extendWorkerIdFlag(first)
+			if ttl := srv.TTL(key); ttl != 15*time.Second {
+				t.Fatalf("expected the renewal to restore the full lifetime, got %v", ttl)
+			}
+
+			_workerIdList = []int32{first}
+			UnRegister()
+			if srv.Exists(key) {
+				t.Fatalf("%s still exists after UnRegister", key)
+			}
+		})
+	}
+}
+
+// runRedis7 starts an in-memory Redis that is also a cluster of one node.
+// Since Redis 7 every node in CLUSTER SLOTS has a fourth element, its metadata.
+// miniredis leaves it out.
+func runRedis7(t *testing.T) *miniredis.Miniredis {
+	t.Helper()
+	srv := miniredis.RunT(t)
+	port, err := strconv.Atoi(srv.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Server().SetPreHook(func(c *server.Peer, cmd string, args ...string) bool {
+		if cmd == "CLIENT" && strings.EqualFold(args[0], "MAINT_NOTIFICATIONS") {
+			t.Errorf("the client asked for maintenance notifications: %v", args)
+		}
+		if cmd != "CLUSTER" || !strings.EqualFold(strings.Join(args, " "), "SLOTS") {
+			return false
+		}
+		c.WriteLen(1)
+		c.WriteLen(3)
+		c.WriteInt(0)
+		c.WriteInt(16383)
+		c.WriteLen(4)
+		c.WriteBulk(srv.Host())
+		c.WriteInt(port)
+		c.WriteBulk("09dbe9720cda62f7865eabc5fd8857c5d2678366")
+		c.WriteLen(0)
+		return true
+	})
+	return srv
 }

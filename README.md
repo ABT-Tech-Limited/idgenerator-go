@@ -30,7 +30,7 @@ var newId = idgen.NextId()
 
 ## 关于Go环境
 
-1.SDK，go1.17
+1.SDK，go1.26
 
 2.启用 Go-Modules
 ```
